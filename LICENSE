@@ -1,21 +1,13 @@
-MIT License
+牛马鼓励器源代码使用许可
 
 Copyright (c) 2026 bluesyrup
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+本许可适用于牛马鼓励器的软件及随附文档（统称“本项目”）。另有许可声明的第三方材料适用其各自的许可。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+在遵守本许可的条件下，任何人均可使用、复制、修改和分发本项目。复制或分发本项目、修改版或其中的实质性部分时，须保留上述版权声明和本许可全文。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+修改本项目、将本项目代码纳入其他作品或基于本项目制作衍生作品，均属于二次开发。为商业目的进行二次开发，或将二次开发成果用于商业用途，须事先取得 bluesyrup 的书面许可。商业用途包括销售、收费提供、用于商业产品或服务及其他以营利为目的的使用，无论该成果本身是否收费。
+
+本许可未明确授予的权利由权利人保留。
+
+本项目按现状提供。在适用法律允许的范围内，权利人不作任何明示或默示担保，亦不承担因使用或无法使用本项目而产生的责任。
