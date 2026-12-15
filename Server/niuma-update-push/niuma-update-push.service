@@ -1,0 +1,20 @@
+[Unit]
+Description=Niuma Update Push SSE Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/niuma-update-push/niuma-update-push.env
+ExecStart=/usr/bin/python3 -B /opt/niuma-update-push/service.py
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

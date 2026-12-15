@@ -1,0 +1,5 @@
+.build/
+.dmg-tools/
+.sparkle/
+dist/
+.DS_Store
