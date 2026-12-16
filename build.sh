@@ -9,7 +9,7 @@ source Tools/update-config.sh
 APP_NAME="牛马鼓励器"
 EXEC_NAME="NiumaEncourager"
 BUNDLE_ID="com.niuma.encourager"
-VERSION="3.3.9"
+VERSION="3.3.10"
 DISPLAY_VERSION="$VERSION"
 MIN_MACOS="14.0"
 
