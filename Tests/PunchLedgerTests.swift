@@ -790,10 +790,13 @@ struct PunchLedgerTests {
         let start = lateStart.scheduledPunchReminder(at: lateMorning)!
         assert(start.kind == .clockIn && start.minutes == 9 * 60 && lateStart.punchLedger.active == nil,
                "迟开机应补弹一次，显示原上班时间并等待点击")
+        let stillWaiting = lateMorning.addingTimeInterval(5 * 60)
+        assert(AppStore(defaults: defaults, now: stillWaiting).scheduledPunchReminder(at: stillWaiting)?.kind == .clockIn,
+               "未打卡也未手动关闭时，超时或重启后仍应继续保留提醒")
         lateStart.markPunchReminderShown(start)
         let reopened = AppStore(defaults: defaults, now: lateMorning)
         let checkIn = lateMorning.addingTimeInterval(10)
-        assert(reopened.scheduledPunchReminder(at: checkIn) == nil, "同一提醒重启后也不能重复弹出")
+        assert(reopened.scheduledPunchReminder(at: checkIn) == nil, "手动关闭或打卡后，同一提醒重启也不能重复弹出")
         assert(reopened.canUsePunchReminder(start, at: checkIn), "应按点击时刻打卡")
         assert(reopened.clockIn(at: checkIn) == nil, "应能从提醒完成上班打卡")
         assert(!reopened.canUsePunchReminder(start, at: checkIn), "已打上班卡后旧提醒失效")
@@ -803,6 +806,9 @@ struct PunchLedgerTests {
         let end = reopened.scheduledPunchReminder(at: lateEvening)!
         assert(end.kind == .clockOut && end.minutes == 18 * 60 && reopened.canUsePunchReminder(end, at: lateEvening),
                "下班后唤醒仍应提醒未结束班次")
+        let muchLaterEvening = lateEvening.addingTimeInterval(30 * 60)
+        assert(reopened.scheduledPunchReminder(at: muchLaterEvening)?.kind == .clockOut,
+               "未打卡下班也未手动关闭时，下班提醒应持续有效")
         reopened.markPunchReminderShown(end)
         assert(reopened.clockOut(at: lateEvening) == nil && !reopened.canUsePunchReminder(end, at: lateEvening),
                "完成下班打卡后旧提醒失效")

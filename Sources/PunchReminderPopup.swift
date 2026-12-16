@@ -4,8 +4,8 @@ import SwiftUI
 final class PunchReminderPopup {
     private var panel: NSPanel?
     private var motion: PunchReminderMotion?
+    private var model: PunchReminderModel?
     private var placement: Placement?
-    private var timeout: Timer?
 
     private struct Placement: Equatable {
         let frame: NSRect
@@ -26,19 +26,25 @@ final class PunchReminderPopup {
 
     @discardableResult
     func present(from button: NSStatusBarButton, kind: PunchReminder.Kind, minutes: Int,
-                 warning: Bool = false, punch: (() -> Void)? = nil) -> Bool {
+                 warning: Bool = false, punch: (() -> Void)? = nil, dismiss: (() -> Void)? = nil) -> Bool {
         guard let placement = Placement(button: button) else { return false }
         closeImmediately()
         let motion = PunchReminderMotion(anchorX: placement.anchorX)
-        let card = PunchReminderCard(
-            kind: kind, minutes: minutes, isPreview: punch == nil, warning: warning,
+        let model = PunchReminderModel(warning: warning)
+        let surface = PunchReminderSurface(
+            kind: kind, minutes: minutes, isPreview: punch == nil, model: model, motion: motion,
             punch: { [weak self] in
-                self?.dismiss()
+                guard let self, self.motion?.phase != .closing else { return }
+                self.dismiss()
                 punch?()
             },
-            dismiss: { [weak self] in self?.dismiss() }
+            dismiss: { [weak self] in
+                guard let self, self.motion?.phase != .closing else { return }
+                self.dismiss()
+                dismiss?()
+            }
         )
-        let content = PunchReminderHostingView(rootView: PunchReminderSurface(card: card, motion: motion))
+        let content = PunchReminderHostingView(rootView: surface)
         let panel = NSPanel(contentRect: placement.frame,
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.title = "打卡提醒"
@@ -54,6 +60,7 @@ final class PunchReminderPopup {
         panel.ignoresMouseEvents = true
         self.panel = panel
         self.motion = motion
+        self.model = model
         self.placement = placement
         motion.didFinish = { [weak self, weak panel] closed in
             guard let self, let panel, self.panel === panel else { return }
@@ -70,11 +77,12 @@ final class PunchReminderPopup {
         }
 
         motion.open()
-
-        let timeout = Timer(timeInterval: 60, repeats: false) { [weak self] _ in self?.dismiss() }
-        RunLoop.main.add(timeout, forMode: .common)
-        self.timeout = timeout
         return true
+    }
+
+    func update(warning: Bool) {
+        guard let model, model.warning != warning else { return }
+        model.warning = warning
     }
 
     func align(to button: NSStatusBarButton) {
@@ -103,12 +111,19 @@ final class PunchReminderPopup {
     }
 
     private func closeImmediately() {
-        timeout?.invalidate()
-        timeout = nil
         panel?.close()
         panel = nil
         motion = nil
+        model = nil
         placement = nil
+    }
+}
+
+private final class PunchReminderModel: ObservableObject {
+    @Published var warning: Bool
+
+    init(warning: Bool) {
+        self.warning = warning
     }
 }
 
@@ -184,16 +199,28 @@ private struct PunchReminderSurface: View {
     static let size = CGSize(width: cardSize.width + 2 * shadowInset,
                              height: topGap + cardSize.height + shadowInset)
 
-    let card: PunchReminderCard
+    let kind: PunchReminder.Kind
+    let minutes: Int
+    let isPreview: Bool
+    @ObservedObject var model: PunchReminderModel
     @ObservedObject var motion: PunchReminderMotion
+    let punch: () -> Void
+    let dismiss: () -> Void
 
     var body: some View {
         TimelineView(.animation(paused: !motion.isAnimating)) { timeline in
-            card
-                .frame(width: Self.cardSize.width, height: Self.cardSize.height)
-                .modifier(PunchReminderReveal(progress: motion.progress(at: timeline.date), anchorX: motion.anchorX,
-                                              phase: motion.phase, reduceMotion: motion.reduceMotion))
-                .onChange(of: timeline.date, initial: true) { _, date in motion.advance(to: date) }
+            PunchReminderCard(
+                kind: kind,
+                minutes: minutes,
+                isPreview: isPreview,
+                warning: model.warning,
+                punch: punch,
+                dismiss: dismiss
+            )
+            .frame(width: Self.cardSize.width, height: Self.cardSize.height)
+            .modifier(PunchReminderReveal(progress: motion.progress(at: timeline.date), anchorX: motion.anchorX,
+                                          phase: motion.phase, reduceMotion: motion.reduceMotion))
+            .onChange(of: timeline.date, initial: true) { _, date in motion.advance(to: date) }
         }
     }
 }
@@ -258,13 +285,21 @@ private struct PunchReminderCard: View {
 
     var body: some View {
         let clockIn = kind == .clockIn
+        let isWarning = !clockIn && warning
+        let iconTint = isWarning
+            ? Color(nsColor: .adaptive(light: NSColor(hex: 0xC45852), dark: NSColor(hex: 0xE2726B)))
+            : Color(nsColor: .adaptive(light: NSColor(hex: 0x0071E3), dark: NSColor(hex: 0x2997FF)))
+
         HStack(spacing: 9) {
             Image(systemName: clockIn ? "clock" : "rectangle.portrait.and.arrow.right")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Theme.accentText)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(iconTint)
                 .frame(width: 28, height: 28)
-                .liquidGlassSurface(.regular, tint: Theme.accent.opacity(0.20), in: Circle(),
-                                    fallbackFill: Theme.accentBg)
+                .background(iconTint.opacity(0.15), in: Circle())
+                .overlay {
+                    Circle()
+                        .strokeBorder(iconTint.opacity(0.24), lineWidth: 0.75)
+                }
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -279,13 +314,11 @@ private struct PunchReminderCard: View {
             .fixedSize()
             Spacer(minLength: 0)
 
-            GlassGroup(spacing: 8) {
-                HStack(spacing: 7) {
-                    Button(clockIn ? "上班打卡" : "下班打卡", action: punch)
-                        .buttonStyle(PopoverActionButtonStyle(prominent: true, warning: !clockIn && warning, compact: true))
-                        .fixedSize()
-                    IconButton(symbol: "xmark", help: "关闭打卡提醒", size: 24, action: dismiss)
-                }
+            HStack(spacing: 7) {
+                Button(clockIn ? "上班打卡" : "下班打卡", action: punch)
+                    .buttonStyle(FloatingActionButtonStyle(tone: isWarning ? .warning : .blue))
+                    .fixedSize()
+                IconButton(symbol: "xmark", help: "关闭打卡提醒", size: 24, action: dismiss)
             }
         }
         .padding(.horizontal, 11)

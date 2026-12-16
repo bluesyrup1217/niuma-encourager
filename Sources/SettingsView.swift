@@ -875,7 +875,7 @@ struct SettingsView: View {
 
     private var punchReminders: some View {
         SettingsSection("打卡提醒") {
-            SettingsRow("上下班弹窗", detail: "出勤日到了上下班时间，在菜单栏图标下方提示打卡。") {
+            SettingsRow("上下班弹窗", detail: "出勤日到了上下班时间，在菜单栏图标下方持续提示，点击打卡或关闭后收起。") {
                 toggle("上下班弹窗", $session.draft.values.punchReminderEnabled)
             }
             Divider()

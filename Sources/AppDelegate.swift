@@ -202,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     @objc private func statusItemClicked() {
-        punchReminderPopup.dismiss()
+        hidePunchReminderForOverlay()
         hideUpdatePopupForNavigation()
         if NSApp.currentEvent?.type == .rightMouseUp {
             showContextMenu()
@@ -261,6 +261,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if wantsSettingsAfterContextMenu {
             wantsSettingsAfterContextMenu = false
             scheduleSettingsFromMenu()
+        } else {
+            schedulePunchReminderRefresh()
         }
     }
 
@@ -414,7 +416,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func runModalKeepingPopoverOpen(_ action: @escaping () -> Void) {
         guard !showingModalPrompt else { return }
-        punchReminderPopup.dismiss()
+        hidePunchReminderForOverlay()
         hideUpdatePopupForNavigation()
         workExpenseWindow?.close()
         showingModalPrompt = true
@@ -431,6 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                     anchor.behavior = previousBehavior
                 }
                 self.showingModalPrompt = false
+                self.schedulePunchReminderRefresh()
             }
             self.activate()
             action()
@@ -644,7 +647,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     func showPopover() {
-        punchReminderPopup.dismiss()
+        hidePunchReminderForOverlay()
         hideUpdatePopupForNavigation()
         if focusOnboarding() { return }
         if !store.isConfigured {
@@ -701,6 +704,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             onboardingPopover = nil
         }
         store.refresh()
+        schedulePunchReminderRefresh()
     }
 
     private func handleSetupDone(firstSetup: Bool) {
@@ -791,7 +795,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func showWorkExpenseEditor() {
         guard store.canRecordWorkExpense else { return }
-        punchReminderPopup.dismiss()
+        hidePunchReminderForOverlay()
         hideUpdatePopupForNavigation()
         if let existing = workExpenseWindow {
             if existing.isMiniaturized { existing.deminiaturize(nil) }
@@ -857,7 +861,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - 打卡日历
 
     private func showPunchCalendar() {
-        punchReminderPopup.dismiss()
         hideUpdatePopupForNavigation()
         workExpenseWindow?.close()
         popover?.performClose(nil)
@@ -893,7 +896,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - 设置窗口
 
     func showSettings(fromContextMenu: Bool = false, showPunchLedger: Bool = false) {
-        punchReminderPopup.dismiss()
         hideUpdatePopupForNavigation()
         workExpenseWindow?.close()
         if fromContextMenu {
@@ -903,6 +905,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 panel.close()
                 panel.animates = animates
             }
+            schedulePunchReminderRefresh()
         } else {
             if focusOnboarding() { return }
             popover?.performClose(nil)
@@ -986,6 +989,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                     popover.contentViewController?.view.window?.makeKey()
                 }
             }
+            schedulePunchReminderRefresh()
             return
         }
         if window === punchCalendarWindow {
@@ -1080,7 +1084,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func presentUpdateReminder(forceFocus: Bool) {
         guard let button = statusItem?.button, let prompt = softwareUpdater.activePrompt else { return }
         if forceFocus {
-            punchReminderPopup.dismiss(animated: false)
+            hidePunchReminderForOverlay()
         }
         if updateReminderPopup.isVisible {
             updateReminderPopup.update(prompt: prompt)
@@ -1098,15 +1102,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             },
             dismiss: { [weak self] userInitiated in
                 self?.softwareUpdater.dismissPrompt(rememberVersion: userInitiated)
+                self?.schedulePunchReminderRefresh()
             }
         )
+    }
+
+    private func hidePunchReminderForOverlay() {
+        shownPunchReminder = nil
+        punchReminderPopup.dismiss(animated: false)
+    }
+
+    private func schedulePunchReminderRefresh() {
+        DispatchQueue.main.async { [weak self] in
+            self?.updatePunchReminder()
+        }
     }
 
     private func updatePunchReminder() {
         guard let button = statusItem?.button else { return }
         if punchReminderPopup.isVisible {
-            if let reminder = shownPunchReminder, !store.canUsePunchReminder(reminder, at: store.now) {
-                punchReminderPopup.dismiss()
+            if let reminder = shownPunchReminder {
+                if !store.canUsePunchReminder(reminder, at: store.now) {
+                    shownPunchReminder = nil
+                    punchReminderPopup.dismiss()
+                } else {
+                    let warning = reminder.kind == .clockOut && (store.remainingTargetWorkDuration(at: store.now) ?? 0) > 0
+                    punchReminderPopup.update(warning: warning)
+                    punchReminderPopup.align(to: button)
+                }
             } else {
                 punchReminderPopup.align(to: button)
             }
@@ -1118,12 +1141,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
               !updateReminderPopup.isVisible,
               let reminder = store.scheduledPunchReminder(at: store.now) else { return }
         let warning = reminder.kind == .clockOut && (store.remainingTargetWorkDuration(at: store.now) ?? 0) > 0
-        if punchReminderPopup.present(from: button, kind: reminder.kind, minutes: reminder.minutes, warning: warning, punch: { [weak self] in
-            self?.performQuickPunch(reminder)
-        }) {
+        if punchReminderPopup.present(
+            from: button,
+            kind: reminder.kind,
+            minutes: reminder.minutes,
+            warning: warning,
+            punch: { [weak self] in
+                self?.performQuickPunch(reminder)
+            },
+            dismiss: { [weak self] in
+                self?.dismissPunchReminder(reminder)
+            }
+        ) {
             shownPunchReminder = reminder
-            store.markPunchReminderShown(reminder)
         }
+    }
+
+    private func dismissPunchReminder(_ reminder: PunchReminder) {
+        shownPunchReminder = nil
+        store.markPunchReminderShown(reminder)
     }
 
     private func previewPunchReminder(_ kind: PunchReminder.Kind) {
@@ -1135,6 +1171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     private func performQuickPunch(_ reminder: PunchReminder) {
+        shownPunchReminder = nil
         let date = Date()
         guard store.canUsePunchReminder(reminder, at: date) else { return }
         let issue = reminder.kind == .clockIn ? store.clockIn(at: date) : store.clockOut(at: date)
@@ -1147,6 +1184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 alert.runModal()
             }
         } else {
+            store.markPunchReminderShown(reminder)
             updateTitle()
             clock.bump()
         }

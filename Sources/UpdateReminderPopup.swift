@@ -439,14 +439,14 @@ private struct UpdateReminderCard: View {
         case .available:
             HStack(spacing: 7) {
                 Button("立即更新", action: primaryAction)
-                    .buttonStyle(UpdateActionButtonStyle(tone: .blue))
+                    .buttonStyle(FloatingActionButtonStyle(tone: .blue))
                     .fixedSize()
                 IconButton(symbol: "xmark", help: "稍后提醒", size: 24, action: dismiss)
             }
 
         case .downloading:
             Button("取消", action: cancelDownload)
-                .buttonStyle(UpdateActionButtonStyle(tone: .secondary))
+                .buttonStyle(FloatingActionButtonStyle(tone: .secondary))
                 .fixedSize()
 
         case .extracting, .installing:
@@ -458,92 +458,10 @@ private struct UpdateReminderCard: View {
         case .readyToRelaunch:
             HStack(spacing: 7) {
                 Button("重启更新", action: primaryAction)
-                    .buttonStyle(UpdateActionButtonStyle(tone: .green))
+                    .buttonStyle(FloatingActionButtonStyle(tone: .green))
                     .fixedSize()
                 IconButton(symbol: "xmark", help: "稍后安装", size: 24, action: dismiss)
             }
         }
-    }
-}
-
-private struct UpdateActionButtonStyle: ButtonStyle {
-    enum Tone {
-        case blue, green, secondary
-    }
-
-    let tone: Tone
-
-    func makeBody(configuration: Configuration) -> some View {
-        UpdateActionButtonContent(label: configuration.label, tone: tone, isPressed: configuration.isPressed)
-    }
-}
-
-private struct UpdateActionButtonContent<Label: View>: View {
-    let label: Label
-    let tone: UpdateActionButtonStyle.Tone
-    let isPressed: Bool
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovering = false
-
-    private var gradientColors: [Color] {
-        switch tone {
-        case .blue:
-            return hovering
-                ? [Color(nsColor: NSColor(hex: 0x2B97FF)), Color(nsColor: NSColor(hex: 0x0A74F0))]
-                : [Color(nsColor: NSColor(hex: 0x1A8CFF)), Color(nsColor: NSColor(hex: 0x0068E6))]
-        case .green:
-            return hovering
-                ? [Color(nsColor: NSColor(hex: 0x29C46B)), Color(nsColor: NSColor(hex: 0x189C51))]
-                : [Color(nsColor: NSColor(hex: 0x20B35E)), Color(nsColor: NSColor(hex: 0x138C47))]
-        case .secondary:
-            return [Color.primary.opacity(hovering ? 0.14 : 0.09)]
-        }
-    }
-
-    private var shadowColor: Color {
-        switch tone {
-        case .blue: return Color(nsColor: NSColor(hex: 0x0068E6)).opacity(0.28)
-        case .green: return Color(nsColor: NSColor(hex: 0x138C47)).opacity(0.28)
-        case .secondary: return .clear
-        }
-    }
-
-    var body: some View {
-        let isPrimary = tone != .secondary
-        label
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(isPrimary ? Color.white : Color.primary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background {
-                if isPrimary {
-                    Capsule()
-                        .fill(.linearGradient(colors: gradientColors, startPoint: .top, endPoint: .bottom))
-                } else {
-                    Capsule()
-                        .fill(gradientColors[0])
-                }
-            }
-            .overlay {
-                Capsule()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: isPrimary
-                                ? [.white.opacity(0.34), .white.opacity(0.06)]
-                                : [Color.primary.opacity(0.14), Color.primary.opacity(0.06)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 0.75
-                    )
-            }
-            .shadow(color: shadowColor, radius: 5, y: 2)
-            .contentShape(Capsule())
-            .brightness(isPressed ? -0.08 : 0)
-            .scaleEffect(isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isPressed)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovering)
-            .onHover { hovering = $0 }
     }
 }
